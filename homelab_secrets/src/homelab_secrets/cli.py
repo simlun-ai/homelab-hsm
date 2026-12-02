@@ -102,7 +102,7 @@ def responder() -> Generator[wrapping.Responder, None, None]:
     from .yubikey import require_no_response_without_touch, respond, token
 
     with token() as session:
-        require_no_response_without_touch(session)
+        require_no_response_without_touch(session, try_immediately=True)
         yield lambda challenge: respond(session, challenge)
 
 
