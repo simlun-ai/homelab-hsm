@@ -57,6 +57,11 @@ firmware behavior has not been established. A successful physical diagnostic wit
 this pause passed all three probes and HMAC comparisons. No reprogramming or
 key regeneration is needed for this timing change.
 
+Routine wrapping and unwrapping try the dummy probe immediately. If the
+token answers immediately, lift your finger for the two-second pause and let
+the tool retry once. The probe must observe a touch request before the tool
+sends the actual record challenge.
+
 Set verification rejects repeated serials when available and
 requires removal between tokens. Where serials are unavailable, physical labels
 remain the operator's responsibility. All tokens and software must unwrap the

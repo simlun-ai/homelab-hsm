@@ -114,6 +114,46 @@ class TokenTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             yubikey.require_no_response_without_touch(self.session)
 
+    def test_runtime_probe_skips_pause_when_touch_is_required(self) -> None:
+        def pending(
+            slot: SLOT, challenge: bytes, event: Event, keepalive: Callable[[int], None]
+        ) -> NoReturn:
+            self.assertEqual((slot, challenge), (SLOT.TWO, b"A" * 44))
+            keepalive(yubikey.STATUS_UPNEEDED)
+            self.assertTrue(event.is_set())
+            raise yubikey.TokenTimeout("dummy private detail")
+
+        self.session.calculate_hmac_sha1.side_effect = pending
+        yubikey.require_no_response_without_touch(self.session, try_immediately=True)
+        self.sleep.assert_not_called()
+        self.session.calculate_hmac_sha1.assert_called_once()
+
+    def test_runtime_probe_retries_once_after_an_immediate_response(self) -> None:
+        def pending_after_retry(
+            slot: SLOT, challenge: bytes, event: Event, keepalive: Callable[[int], None]
+        ) -> bytes:
+            self.assertEqual((slot, challenge), (SLOT.TWO, b"A" * 44))
+            if self.session.calculate_hmac_sha1.call_count == 1:
+                self.sleep.assert_not_called()
+                return b"r" * 20
+            self.sleep.assert_called_once_with(2)
+            keepalive(yubikey.STATUS_UPNEEDED)
+            self.assertTrue(event.is_set())
+            raise yubikey.TokenTimeout("dummy private detail")
+
+        self.session.calculate_hmac_sha1.side_effect = pending_after_retry
+        yubikey.require_no_response_without_touch(self.session, try_immediately=True)
+        self.assertEqual(self.session.calculate_hmac_sha1.call_count, 2)
+
+    def test_runtime_probe_rejects_an_ungated_retry(self) -> None:
+        self.session.calculate_hmac_sha1.return_value = b"r" * 20
+        with self.assertRaises(RuntimeError):
+            yubikey.require_no_response_without_touch(
+                self.session, try_immediately=True
+            )
+        self.sleep.assert_called_once_with(2)
+        self.assertEqual(self.session.calculate_hmac_sha1.call_count, 2)
+
     def test_no_touch_probe_requires_actual_touch_request(self) -> None:
         self.session.calculate_hmac_sha1.side_effect = yubikey.TokenTimeout(
             "dummy private detail"

@@ -30,14 +30,7 @@ def token() -> Generator[YubiOtpSession, None, None]:
         yield session
 
 
-def require_no_response_without_touch(session: YubiOtpSession) -> None:
-    # Let the preceding touch settle before testing a new touch requirement.
-    print(
-        "Remove your finger; waiting two seconds before the no-touch check.",
-        flush=True,
-        file=sys.stderr,
-    )
-    sleep(2)
+def _probe_touch_requirement(session: YubiOtpSession) -> bool:
     print(
         "Do NOT touch: checking that a request waits for physical touch.",
         flush=True,
@@ -59,11 +52,29 @@ def require_no_response_without_touch(session: YubiOtpSession) -> None:
             raise RuntimeError(
                 "Timeout without proof that touch was required"
             ) from None
+        return True
     else:
-        raise RuntimeError("Received a response without the required touch gate")
+        return False
     finally:
         timer.cancel()
         timer.join()
+
+
+def require_no_response_without_touch(
+    session: YubiOtpSession, *, try_immediately: bool = False
+) -> None:
+    if try_immediately and _probe_touch_requirement(session):
+        return
+
+    # Give a preceding touch time to settle before the next probe.
+    print(
+        "Remove your finger; waiting two seconds before the no-touch check.",
+        flush=True,
+        file=sys.stderr,
+    )
+    sleep(2)
+    if not _probe_touch_requirement(session):
+        raise RuntimeError("Received a response without the required touch gate")
 
 
 def respond(session: YubiOtpSession, challenge: bytes) -> bytes:
